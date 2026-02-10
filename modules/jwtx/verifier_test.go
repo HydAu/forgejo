@@ -6,6 +6,7 @@ package jwtx
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"forgejo.org/modules/generate"
 
@@ -18,8 +19,9 @@ func testSignVerifier(t *testing.T, signKey SigningKey, verifier *Verifier) {
 	t.Helper()
 	// test sign and verify
 	claimsIn := jwt.RegisteredClaims{
-		Issuer: "abc",
-		ID:     "0815",
+		Issuer:    "abc",
+		ID:        "0815",
+		ExpiresAt: jwt.NewNumericDate(time.Now().Add(10 * time.Second)),
 	}
 	token, err := signKey.JWT(claimsIn)
 	require.NoError(t, err)

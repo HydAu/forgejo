@@ -636,6 +636,8 @@ func InitWithParser(keyCfgP **KeyCfg, parser *jwt.Parser) (SigningKey, *Verifier
 	return signingKey, verifier, nil
 }
 
+var defaultParser = jwt.NewParser(jwt.WithExpirationRequired())
+
 func Init(keyCfgP **KeyCfg) (SigningKey, *Verifier, error) {
-	return InitWithParser(keyCfgP, jwt.NewParser())
+	return InitWithParser(keyCfgP, defaultParser)
 }

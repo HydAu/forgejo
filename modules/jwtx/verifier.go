@@ -41,9 +41,8 @@ func NewVerifierWithParser(parser *jwt.Parser) *Verifier {
 	}
 }
 
-// XXX TODO should add options which require exp
 func NewVerifier() *Verifier {
-	return NewVerifierWithParser(jwt.NewParser())
+	return NewVerifierWithParser(defaultParser)
 }
 
 // collect all methods from Verifier into slice
