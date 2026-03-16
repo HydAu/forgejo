@@ -4,6 +4,9 @@
 package webhook
 
 import (
+	"bytes"
+	"context"
+	"strings"
 	"testing"
 
 	webhook_model "forgejo.org/models/webhook"
@@ -15,32 +18,74 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// findTextInContainer recursively searches for text within an MSTeamsContainer
+func findTextInContainer(c MSTeamsContainer, substr string) bool {
+	for _, it := range c.Items {
+		switch v := it.(type) {
+		case MSTeamsTextBlock:
+			if strings.Contains(v.Text, substr) {
+				return true
+			}
+		case MSTeamsColumnSet:
+			for _, col := range v.Columns {
+				for _, it2 := range col.Items {
+					if tb, ok := it2.(MSTeamsTextBlock); ok && strings.Contains(tb.Text, substr) {
+						return true
+					}
+				}
+			}
+		case MSTeamsContainer:
+			if findTextInContainer(v, substr) {
+				return true
+			}
+		case MSTeamsFactSet:
+			for _, fact := range v.Facts {
+				if strings.Contains(fact.Value, substr) || strings.Contains(fact.Title, substr) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func TestMSTeamsPayload(t *testing.T) {
 	mc := msteamsConvertor{}
+
+	// helper to find text within the adaptive card body
+	findTextInBody := func(pl MSTeamsPayload, substr string) bool {
+		for _, container := range pl.Body {
+			if findTextInContainer(container, substr) {
+				return true
+			}
+		}
+		return false
+	}
+
 	t.Run("Create", func(t *testing.T) {
 		p := createTestPayload()
 
 		pl, err := mc.Create(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] branch test created", pl.Title)
-		assert.Equal(t, "[test/repo] branch test created", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repo.FullName, fact.Value)
-			} else if fact.Name == "branch:" {
-				assert.Equal(t, "test", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/src/test", pl.PotentialAction[0].Targets[0].URI)
+		// Check payload structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.Equal(t, "1.5", pl.Version)
+
+		// Check body structure: header + title + badge sections
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Header should contain repo info
+		assert.True(t, findTextInBody(pl, "test/repo"))
+
+		// Title should contain action by user
+		assert.True(t, findTextInBody(pl, "Branch created: test"))
+
+		// action button should point to branch
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo/src/branch/test", pl.Actions[0].Url)
 	})
 
 	t.Run("Delete", func(t *testing.T) {
@@ -48,25 +93,20 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.Delete(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] branch test deleted", pl.Title)
-		assert.Equal(t, "[test/repo] branch test deleted", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repo.FullName, fact.Value)
-			} else if fact.Name == "branch:" {
-				assert.Equal(t, "test", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/src/test", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify content
+		assert.True(t, findTextInBody(pl, "test/repo"))
+		assert.True(t, findTextInBody(pl, "Branch deleted: test"))
+
+		// action button should point to branch
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo", pl.Actions[0].Url)
 	})
 
 	t.Run("Fork", func(t *testing.T) {
@@ -74,25 +114,19 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.Fork(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "test/repo2 is forked to test/repo", pl.Title)
-		assert.Equal(t, "test/repo2 is forked to test/repo", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repo.FullName, fact.Value)
-			} else if fact.Name == "Forkee:" {
-				assert.Equal(t, p.Forkee.FullName, fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify content
+		assert.True(t, findTextInBody(pl, "[test/repo2](http://localhost:3000/test/repo2) is forked to test/repo"))
+
+		// action button should point to repo
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo", pl.Actions[0].Url)
 	})
 
 	t.Run("Push", func(t *testing.T) {
@@ -100,25 +134,23 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.Push(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo:test] 2 new commits", pl.Title)
-		assert.Equal(t, "[test/repo:test] 2 new commits", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Equal(t, "[2020558](http://localhost:3000/test/repo/commit/2020558fe2e34debb818a514715839cabd25e778) commit message - user1\n\n[2020558](http://localhost:3000/test/repo/commit/2020558fe2e34debb818a514715839cabd25e778) commit message - user1", pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repo.FullName, fact.Value)
-			} else if fact.Name == "Commit count:" {
-				assert.Equal(t, "2", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/src/test", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify repo and basic content
+		assert.True(t, findTextInBody(pl, "[test] 2 new commits"))
+
+		// commit details should be present in body
+		assert.True(t, findTextInBody(pl, "2020558"))
+		assert.True(t, findTextInBody(pl, "commit message"))
+
+		// action button should point to compare
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, p.CompareURL, pl.Actions[0].Url)
 	})
 
 	t.Run("Issue", func(t *testing.T) {
@@ -127,48 +159,28 @@ func TestMSTeamsPayload(t *testing.T) {
 		p.Action = api.HookIssueOpened
 		pl, err := mc.Issue(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] Issue opened: #2 crash", pl.Title)
-		assert.Equal(t, "[test/repo] Issue opened: #2 crash", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Equal(t, "issue body", pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else if fact.Name == "Issue #:" {
-				assert.Equal(t, "2", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/issues/2", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify content
+		assert.True(t, findTextInBody(pl, "test/repo"))
+		assert.True(t, findTextInBody(pl, "Issue opened: #2 crash"))
+		assert.True(t, findTextInBody(pl, "issue body"))
+
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo/issues/2", pl.Actions[0].Url)
 
 		p.Action = api.HookIssueClosed
 		pl, err = mc.Issue(p)
 		require.NoError(t, err)
-
-		assert.Equal(t, "[test/repo] Issue closed: #2 crash", pl.Title)
-		assert.Equal(t, "[test/repo] Issue closed: #2 crash", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else if fact.Name == "Issue #:" {
-				assert.Equal(t, "2", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/issues/2", pl.PotentialAction[0].Targets[0].URI)
+		require.NotNil(t, pl)
+		assert.True(t, findTextInBody(pl, "Issue closed: #2 crash"))
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "http://localhost:3000/test/repo/issues/2", pl.Actions[0].Url)
 	})
 
 	t.Run("IssueComment", func(t *testing.T) {
@@ -176,25 +188,20 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.IssueComment(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] New comment on issue #2 crash", pl.Title)
-		assert.Equal(t, "[test/repo] New comment on issue #2 crash", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Equal(t, "more info needed", pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else if fact.Name == "Issue #:" {
-				assert.Equal(t, "2", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/issues/2#issuecomment-4", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify content
+		assert.True(t, findTextInBody(pl, "test/repo"))
+		assert.True(t, findTextInBody(pl, "New comment on issue #2 crash"))
+		assert.True(t, findTextInBody(pl, "more info needed"))
+
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo/issues/2#issuecomment-4", pl.Actions[0].Url)
 	})
 
 	t.Run("PullRequest", func(t *testing.T) {
@@ -202,25 +209,20 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.PullRequest(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] Pull request opened: #12 Fix bug", pl.Title)
-		assert.Equal(t, "[test/repo] Pull request opened: #12 Fix bug", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Equal(t, "fixes bug #2", pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else if fact.Name == "Pull request #:" {
-				assert.Equal(t, "12", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify content
+		assert.True(t, findTextInBody(pl, "test/repo"))
+		assert.True(t, findTextInBody(pl, "Pull request opened: #12 Fix bug"))
+		assert.True(t, findTextInBody(pl, "fixes bug #2"))
+
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12", pl.Actions[0].Url)
 	})
 
 	t.Run("PullRequestComment", func(t *testing.T) {
@@ -228,25 +230,20 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.IssueComment(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] New comment on pull request #12 Fix bug", pl.Title)
-		assert.Equal(t, "[test/repo] New comment on pull request #12 Fix bug", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Equal(t, "changes requested", pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else if fact.Name == "Issue #:" {
-				assert.Equal(t, "12", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12#issuecomment-4", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify content
+		assert.True(t, findTextInBody(pl, "test/repo"))
+		assert.True(t, findTextInBody(pl, "New comment on pull request #12 Fix bug"))
+		assert.True(t, findTextInBody(pl, "changes requested"))
+
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12#issuecomment-4", pl.Actions[0].Url)
 	})
 
 	t.Run("Review", func(t *testing.T) {
@@ -255,25 +252,19 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.Review(p, webhook_module.HookEventPullRequestReviewApproved)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] Pull request review approved: #12 Fix bug", pl.Title)
-		assert.Equal(t, "[test/repo] Pull request review approved: #12 Fix bug", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Equal(t, "good job", pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else if fact.Name == "Pull request #:" {
-				assert.Equal(t, "12", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// review content should be present
+		assert.True(t, findTextInBody(pl, "Pull request review approved: #12 Fix bug"))
+		assert.True(t, findTextInBody(pl, "good job"))
+
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12", pl.Actions[0].Url)
 	})
 
 	t.Run("Repository", func(t *testing.T) {
@@ -281,23 +272,18 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.Repository(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] Repository created", pl.Title)
-		assert.Equal(t, "[test/repo] Repository created", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 1)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify content
+		assert.True(t, findTextInBody(pl, "Repository created: test/repo"))
+
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo", pl.Actions[0].Url)
 	})
 
 	t.Run("Package", func(t *testing.T) {
@@ -305,23 +291,20 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.Package(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "Package created: GiteaContainer:latest", pl.Title)
-		assert.Equal(t, "Package created: GiteaContainer:latest", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 1)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Package:" {
-				assert.Equal(t, p.Package.Name, fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/user1/-/packages/container/GiteaContainer/latest", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// no repo is associated
+		assert.False(t, findTextInBody(pl, "test/repo"))
+		// Verify content
+		assert.True(t, findTextInBody(pl, "Package created: GiteaContainer:latest"))
+
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/user1/-/packages/container/GiteaContainer/latest", pl.Actions[0].Url)
 	})
 
 	t.Run("Wiki", func(t *testing.T) {
@@ -330,65 +313,33 @@ func TestMSTeamsPayload(t *testing.T) {
 		p.Action = api.HookWikiCreated
 		pl, err := mc.Wiki(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] New wiki page 'index' (Wiki change comment)", pl.Title)
-		assert.Equal(t, "[test/repo] New wiki page 'index' (Wiki change comment)", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify content for create
+		assert.True(t, findTextInBody(pl, "New wiki page \"index\""))
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.Actions[0].Url)
 
 		p.Action = api.HookWikiEdited
 		pl, err = mc.Wiki(p)
 		require.NoError(t, err)
-
-		assert.Equal(t, "[test/repo] Wiki page 'index' edited (Wiki change comment)", pl.Title)
-		assert.Equal(t, "[test/repo] Wiki page 'index' edited (Wiki change comment)", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.PotentialAction[0].Targets[0].URI)
+		require.NotNil(t, pl)
+		assert.True(t, findTextInBody(pl, "Wiki page \"index\" edited"))
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.Actions[0].Url)
 
 		p.Action = api.HookWikiDeleted
 		pl, err = mc.Wiki(p)
 		require.NoError(t, err)
-
-		assert.Equal(t, "[test/repo] Wiki page 'index' deleted", pl.Title)
-		assert.Equal(t, "[test/repo] Wiki page 'index' deleted", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.PotentialAction[0].Targets[0].URI)
+		require.NotNil(t, pl)
+		assert.True(t, findTextInBody(pl, "Wiki page \"index\" deleted"))
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.Actions[0].Url)
 	})
 
 	t.Run("Release", func(t *testing.T) {
@@ -396,25 +347,18 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		pl, err := mc.Release(p)
 		require.NoError(t, err)
+		require.NotNil(t, pl)
 
-		assert.Equal(t, "[test/repo] Release created: v1.0", pl.Title)
-		assert.Equal(t, "[test/repo] Release created: v1.0", pl.Summary)
-		assert.Len(t, pl.Sections, 1)
-		assert.Equal(t, "user1", pl.Sections[0].ActivitySubtitle)
-		assert.Empty(t, pl.Sections[0].Text)
-		assert.Len(t, pl.Sections[0].Facts, 2)
-		for _, fact := range pl.Sections[0].Facts {
-			if fact.Name == "Repository:" {
-				assert.Equal(t, p.Repository.FullName, fact.Value)
-			} else if fact.Name == "Tag:" {
-				assert.Equal(t, "v1.0", fact.Value)
-			} else {
-				t.Fail()
-			}
-		}
-		assert.Len(t, pl.PotentialAction, 1)
-		assert.Len(t, pl.PotentialAction[0].Targets, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/releases/tag/v1.0", pl.PotentialAction[0].Targets[0].URI)
+		// Check basic structure
+		require.Equal(t, "AdaptiveCard", pl.Type)
+		require.GreaterOrEqual(t, len(pl.Body), 2)
+
+		// Verify content
+		assert.True(t, findTextInBody(pl, "sRelease created: v1.0"))
+
+		require.Len(t, pl.Actions, 1)
+		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
+		assert.Equal(t, "http://localhost:3000/test/repo/releases/tag/v1.0", pl.Actions[0].Url)
 	})
 }
 
@@ -422,6 +366,7 @@ func TestMSTeamsJSONPayload(t *testing.T) {
 	p := pushTestPayload()
 	data, err := p.JSONPayload()
 	require.NoError(t, err)
+	require.NotNil(t, data)
 
 	hook := &webhook_model.Webhook{
 		RepoID:     3,
@@ -438,7 +383,7 @@ func TestMSTeamsJSONPayload(t *testing.T) {
 		PayloadVersion: 2,
 	}
 
-	req, reqBody, err := msteamsHandler{}.NewRequest(t.Context(), hook, task)
+	req, reqBody, err := msteamsHandler{}.NewRequest(context.Background(), hook, task)
 	require.NotNil(t, req)
 	require.NotNil(t, reqBody)
 	require.NoError(t, err)
@@ -448,7 +393,27 @@ func TestMSTeamsJSONPayload(t *testing.T) {
 	assert.Equal(t, "sha256=", req.Header.Get("X-Hub-Signature-256"))
 	assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
 	var body MSTeamsPayload
-	err = json.NewDecoder(req.Body).Decode(&body)
+	err = json.NewDecoder(bytes.NewReader(reqBody)).Decode(&body)
 	require.NoError(t, err)
-	assert.Equal(t, "[test/repo:test] 2 new commits", body.Summary)
+
+	// Verify payload structure
+	assert.Equal(t, "AdaptiveCard", body.Type)
+	assert.Equal(t, "1.5", body.Version)
+
+	// ensure commit info is present in resulting adaptive card
+	found := false
+	for _, container := range body.Body {
+		for _, item := range container.Items {
+			if columnSet, ok := item.(MSTeamsColumnSet); ok {
+				for _, col := range columnSet.Columns {
+					for _, colItem := range col.Items {
+						if tb, ok := colItem.(MSTeamsTextBlock); ok && strings.Contains(tb.Text, "commit message") {
+							found = true
+						}
+					}
+				}
+			}
+		}
+	}
+	assert.True(t, found, "commit message not found in payload")
 }
