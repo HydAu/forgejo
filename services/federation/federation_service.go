@@ -129,6 +129,10 @@ func createFederationHostFromAP(ctx context.Context, actorID fm.ActorID) (*forge
 		return nil, err
 	}
 
+	if err = clientFactory.SetHostMatcher(actorID.AsWellKnownNodeInfoURI()); err != nil {
+		return nil, err
+	}
+
 	client, err := clientFactory.WithKeys(ctx, actionsUser, actionsUser.KeyID())
 	if err != nil {
 		return nil, err
@@ -172,6 +176,10 @@ func fetchUserFromAP(ctx context.Context, personID fm.PersonID, federationHost *
 	actionsUser := user_model.NewAPServerActor()
 	clientFactory, err := activitypub.GetClientFactory(ctx)
 	if err != nil {
+		return nil, nil, err
+	}
+
+	if err = clientFactory.SetHostMatcher(federationHost.AsURL().Host); err != nil {
 		return nil, nil, err
 	}
 

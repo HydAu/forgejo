@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 
 func TestActivityPubPerson(t *testing.T) {
 	defer test.MockVariableValue(&setting.Federation.Enabled, true)()
+	defer test.MockVariableValue(&setting.Federation.InsecureAllowInvalidHosts, true)()
 	defer test.MockVariableValue(&testWebRoutes, routers.NormalRoutes())()
 
 	mock := test.NewFederationServerMock()
@@ -43,6 +45,60 @@ func TestActivityPubPerson(t *testing.T) {
 		t.Run("UnsignedRequest", func(t *testing.T) {
 			req := NewRequest(t, "GET", localUserURL)
 			MakeRequest(t, req, http.StatusBadRequest)
+		})
+
+		t.Run("BadHostRequest", func(t *testing.T) {
+			defer test.MockVariableValue(&setting.Federation.SignatureEnforced, true)()
+			defer test.MockVariableValue(&setting.Federation.InsecureAllowInvalidHosts, false)()
+
+			ctx, _ := contexttest.MockAPIContext(t, localUserURL)
+			cf, err := activitypub.NewClientFactoryWithTimeout(60 * time.Second)
+			require.NoError(t, err)
+
+			c, err := cf.WithKeysDirect(ctx, mock.Persons[0].PrivKey,
+				mock.Persons[0].KeyID(federatedSrv.URL))
+			require.NoError(t, err)
+
+			// Bad host requests
+			resp, err := c.GetBody(fmt.Sprintf("http://127.0.0.1/api/v1/activitypub/user-id/%d", localUserID))
+			require.Error(t, err)
+			assert.Nil(t, resp)
+
+			resp, err = c.GetBody(fmt.Sprintf("http://127.0.0.1:5432/api/v1/activitypub/user-id/%d", localUserID))
+			require.Error(t, err)
+			assert.Nil(t, resp)
+
+			// avoid calls to internal loopback
+			resp, err = c.GetBody(fmt.Sprintf("http://localhost/api/v1/activitypub/user-id/%d", localUserID))
+			require.Error(t, err)
+			assert.Nil(t, resp)
+
+			resp, err = c.GetBody(fmt.Sprintf("http://localhost:5432/api/v1/activitypub/user-id/%d", localUserID))
+			require.Error(t, err)
+			assert.Nil(t, resp)
+
+			resp, err = c.GetBody(fmt.Sprintf("http://loopback/api/v1/activitypub/user-id/%d", localUserID))
+			require.Error(t, err)
+			assert.Nil(t, resp)
+
+			resp, err = c.GetBody(fmt.Sprintf("http://loopback:5432/api/v1/activitypub/user-id/%d", localUserID))
+			require.Error(t, err)
+			assert.Nil(t, resp)
+
+			// avoid port-knocking on unexpected ports
+			resp, err = c.GetBody(fmt.Sprintf("%s:5432/api/v1/activitypub/user-id/%d", localUrl.Hostname(), localUserID))
+			require.Error(t, err)
+			assert.Nil(t, resp)
+
+			if port, err := strconv.Atoi(localUrl.Port()); err == nil {
+				resp, err = c.GetBody(fmt.Sprintf("%s:%d/api/v1/activitypub/user-id/%d", localUrl.Hostname(), port+1, localUserID))
+				require.Error(t, err)
+				assert.Nil(t, resp)
+
+				resp, err = c.GetBody(fmt.Sprintf("%s:%d/api/v1/activitypub/user-id/%d", localUrl.Hostname(), port-1, localUserID))
+				require.Error(t, err)
+				assert.Nil(t, resp)
+			}
 		})
 
 		// Signed request
@@ -80,6 +136,7 @@ func TestActivityPubPerson(t *testing.T) {
 func TestActivityPubMissingPerson(t *testing.T) {
 	defer tests.PrepareTestEnv(t)()
 	defer test.MockVariableValue(&setting.Federation.Enabled, true)()
+	defer test.MockVariableValue(&setting.Federation.InsecureAllowInvalidHosts, true)()
 	defer test.MockVariableValue(&testWebRoutes, routers.NormalRoutes())()
 
 	req := NewRequest(t, "GET", "/api/v1/activitypub/user-id/999999999")
@@ -89,6 +146,7 @@ func TestActivityPubMissingPerson(t *testing.T) {
 
 func TestActivityPubPersonInbox(t *testing.T) {
 	defer test.MockVariableValue(&setting.Federation.Enabled, true)()
+	defer test.MockVariableValue(&setting.Federation.InsecureAllowInvalidHosts, true)()
 	defer test.MockVariableValue(&testWebRoutes, routers.NormalRoutes())()
 
 	onApplicationRun(t, func(t *testing.T, u *url.URL) {
@@ -112,6 +170,7 @@ func TestActivityPubPersonInbox(t *testing.T) {
 
 func TestActivityPubPersonOutbox(t *testing.T) {
 	defer test.MockVariableValue(&setting.Federation.Enabled, true)()
+	defer test.MockVariableValue(&setting.Federation.InsecureAllowInvalidHosts, true)()
 	defer test.MockVariableValue(&testWebRoutes, routers.NormalRoutes())()
 
 	mock := test.NewFederationServerMock()

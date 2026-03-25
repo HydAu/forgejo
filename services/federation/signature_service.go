@@ -16,6 +16,7 @@ import (
 	"forgejo.org/models/user"
 	"forgejo.org/modules/activitypub"
 	"forgejo.org/modules/log"
+	"forgejo.org/modules/setting"
 
 	ap "github.com/go-ap/activitypub"
 )
@@ -57,8 +58,24 @@ func FindOrCreateActorKey(ctx context.Context, keyID string) (pubKey any, err er
 		return pubKey, nil
 	}
 
+	hostURL := *keyURL
+	// if the `Actor` is not an `Application`, check for a `FederationHost` record associated with the key ID
+	if actor.Type != ap.ApplicationType {
+		port := uint16(443)
+		if keyURL.Port() != "" {
+			port, err = strconv.ParseUint(keyURL.Port(), 10, 16)
+			if err != nil {
+					return nil, err
+			}
+		}
+
+		if federationHost, err := forgefed.FindFederationHostByFqdnAndPort(ctx, keyURL.Hostname(), port); err == nil {
+			hostURL = federationHost.AsURL()
+		}
+	}
+
 	// Fetch missing key
-	pubKey, pubKeyBytes, actor, err := fetchKeyFromAp(ctx, *keyURL)
+	pubKey, pubKeyBytes, actor, err := fetchKeyFromAp(ctx, *keyURL, hostURL)
 	if err != nil {
 		return nil, err
 	}
@@ -136,12 +153,16 @@ func updateFederationHostKey(ctx context.Context, federationHost *forgefed.Feder
 	return nil
 }
 
-func fetchKeyFromAp(ctx context.Context, keyURL url.URL) (pubKey any, pubKeyBytes []byte, apPerson *ap.Actor, err error) {
+func fetchKeyFromAp(ctx context.Context, keyURL, hostURL url.URL) (pubKey any, pubKeyBytes []byte, apPerson *ap.Actor, err error) {
 	log.Trace("keyURL %v", keyURL)
 	actionsUser := user.NewAPServerActor()
 
 	clientFactory, err := activitypub.GetClientFactory(ctx)
 	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	if err = clientFactory.SetHostMatcher(hostURL.Host); err != nil {
 		return nil, nil, nil, err
 	}
 
