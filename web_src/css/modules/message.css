@@ -23,8 +23,6 @@
 .ui.attached.message {
   margin-bottom: -1px;
   border-radius: var(--border-radius) var(--border-radius) 0 0;
-  margin-left: -1px;
-  margin-right: -1px;
 }
 
 .ui.attached + .ui.attached.message:not(.top):not(.bottom) {
