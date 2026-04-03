@@ -87,6 +87,7 @@ var Service = struct {
 	DefaultOrgMemberVisible                 bool
 	UserDeleteWithCommentsMaxTime           time.Duration
 	ValidSiteURLSchemes                     []string
+	UsernamePrefix                          string
 	UsernameCooldownPeriod                  int64
 	MaxUserRedirects                        int64
 
@@ -288,6 +289,7 @@ func loadServiceFrom(rootCfg ConfigProvider) {
 		}
 	}
 	Service.ValidSiteURLSchemes = schemes
+	Service.UsernamePrefix = sec.Key("USERNAME_PREFIX").MustString("")
 	Service.UsernameCooldownPeriod = sec.Key("USERNAME_COOLDOWN_PERIOD").MustInt64(0)
 
 	// Only set a default if USERNAME_COOLDOWN_PERIOD's feature is active.
