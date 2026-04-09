@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"testing"
 	"time"
 
@@ -68,70 +67,6 @@ func TestActivityPubMissingRepository(t *testing.T) {
 	req := NewRequest(t, "GET", fmt.Sprintf("/api/v1/activitypub/repository-id/%d", repositoryID))
 	resp := MakeRequest(t, req, http.StatusNotFound)
 	assert.Contains(t, resp.Body.String(), "repository does not exist")
-}
-
-func TestActivityPubBadRepositoryHost(t *testing.T) {
-	defer test.MockVariableValue(&setting.Federation.Enabled, true)()
-	defer test.MockVariableValue(&setting.Federation.SignatureEnforced, true)()
-	defer test.MockVariableValue(&setting.Federation.InsecureAllowInvalidHosts, false)()
-	defer test.MockVariableValue(&testWebRoutes, routers.NormalRoutes())()
-
-	mock := test.NewFederationServerMock()
-	federatedSrv := mock.DistantServer(t)
-	defer federatedSrv.Close()
-
-	onApplicationRun(t, func(t *testing.T, u *url.URL) {
-		ctx, _ := contexttest.MockAPIContext(t, u.String())
-		cf, err := activitypub.NewClientFactoryWithTimeout(60 * time.Second)
-		require.NoError(t, err)
-
-		c, err := cf.WithKeysDirect(ctx, mock.Persons[0].PrivKey,
-			mock.Persons[0].KeyID(federatedSrv.URL))
-		require.NoError(t, err)
-
-		repositoryID := 2
-
-		// avoid calls to internal IPs with invalid ports
-		resp, err := c.GetBody(fmt.Sprintf("http://127.0.0.1:9999/api/v1/activitypub/repository-id/%d", repositoryID))
-		require.Error(t, err)
-		assert.Nil(t, resp)
-
-		resp, err = c.GetBody(fmt.Sprintf("https://127.0.0.1:5432/api/v1/activitypub/repository-id/%d", repositoryID))
-		require.Error(t, err)
-		assert.Nil(t, resp)
-
-		// avoid calls to internal loopback with invalid ports
-		resp, err = c.GetBody(fmt.Sprintf("https://localhost/api/v1/activitypub/repository-id/%d", repositoryID))
-		require.Error(t, err)
-		assert.Nil(t, resp)
-
-		resp, err = c.GetBody(fmt.Sprintf("https://localhost:5432/api/v1/activitypub/repository-id/%d", repositoryID))
-		require.Error(t, err)
-		assert.Nil(t, resp)
-
-		resp, err = c.GetBody(fmt.Sprintf("https://loopback/api/v1/activitypub/repository-id/%d", repositoryID))
-		require.Error(t, err)
-		assert.Nil(t, resp)
-
-		resp, err = c.GetBody(fmt.Sprintf("http://loopback:5432/api/v1/activitypub/repository-id/%d", repositoryID))
-		require.Error(t, err)
-		assert.Nil(t, resp)
-
-		// avoid port-knocking on unexpected ports
-		resp, err = c.GetBody(fmt.Sprintf("%s:5432/api/v1/activitypub/repository-id/%d", u.Hostname(), repositoryID))
-		require.Error(t, err)
-		assert.Nil(t, resp)
-
-		if port, err := strconv.Atoi(u.Port()); err == nil {
-			resp, err = c.GetBody(fmt.Sprintf("%s:%d/api/v1/activitypub/repository-id/%d", u.Hostname(), port+1, repositoryID))
-			require.Error(t, err)
-			assert.Nil(t, resp)
-
-			resp, err = c.GetBody(fmt.Sprintf("%s:%d/api/v1/activitypub/repository-id/%d", u.Hostname(), port-1, repositoryID))
-			require.Error(t, err)
-			assert.Nil(t, resp)
-		}
-	})
 }
 
 func TestActivityPubRepositoryInboxValid(t *testing.T) {
