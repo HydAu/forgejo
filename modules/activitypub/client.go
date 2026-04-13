@@ -107,9 +107,12 @@ func (cf *ClientFactory) SetHostMatcher(host string) error {
 
 	var hostMatchAllow, hostMatchBlock string
 	if setting.Federation.InsecureAllowInvalidHosts {
-		hostMatchAllow = fmt.Sprintf("local, loopback, %s", host)
+		hostMatchAllow = "local, loopback"
+		if host != "" {
+			hostMatchAllow = fmt.Sprintf("%s, %s", hostMatchAllow, host)
+		}
 	} else {
-		hostMatchAllow = fmt.Sprintf("external, %s", host)
+		hostMatchAllow = host
 		hostMatchBlock = "local, loopback"
 	}
 
