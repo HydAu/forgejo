@@ -102,13 +102,9 @@ func verifyHTTPMessageSignature(ctx app_context.APIContext) (authenticated bool,
 		}
 		keyID := *msgDetails.KeyID
 
-		pubKey, err := federation.FindOrCreateFederatedUserKey(ctx, keyID)
-		if err != nil || pubKey == nil {
-			_, err = federation.FindOrCreateFederationHostKey(ctx, keyID)
-			if err != nil {
-				log.Debug("For %q verification failed: %v", r.URL.Path, err)
-				return false, err
-			}
+		if _, err = federation.FindOrCreateActorKey(ctx, keyID); err != nil {
+			log.Debug("For %q verification failed: %v", r.URL.Path, err)
+			return false, err
 		}
 
 		clientKey, err := activitypub.NewClientPublicKey(keyID, alg).ClientKey(ctx)
