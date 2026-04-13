@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 
 	"forgejo.org/models/forgefed"
 	"forgejo.org/models/user"
@@ -59,18 +60,17 @@ func FindOrCreateActorKey(ctx context.Context, keyID string) (pubKey any, err er
 
 	hostURL := *keyURL
 	// if the `Actor` is not an `Application`, check for a `FederationHost` record associated with the key ID
-	if actor.Type != ap.ApplicationType {
-		port := uint16(443)
-		if keyURL.Port() != "" {
-			port, err = strconv.ParseUint(keyURL.Port(), 10, 16)
-			if err != nil {
-					return nil, err
-			}
+	port := uint16(443)
+	if keyURL.Port() != "" {
+		port64, err := strconv.ParseUint(keyURL.Port(), 10, 16)
+		if err != nil {
+			return nil, err
 		}
+		port = uint16(port64)
+	}
 
-		if federationHost, err := forgefed.FindFederationHostByFqdnAndPort(ctx, keyURL.Hostname(), port); err == nil {
-			hostURL = federationHost.AsURL()
-		}
+	if federationHost, err := forgefed.FindFederationHostByFqdnAndPort(ctx, keyURL.Hostname(), port); err == nil {
+		hostURL = federationHost.AsURL()
 	}
 
 	// Fetch missing key

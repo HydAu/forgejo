@@ -124,6 +124,7 @@ func TestActivityPubPersonInboxFollow(t *testing.T) {
 func TestActivityPubFollowRefollow(t *testing.T) {
 	defer test.MockVariableValue(&setting.Federation.Enabled, true)()
 	defer test.MockVariableValue(&setting.Federation.SignatureEnforced, false)()
+	defer test.MockVariableValue(&setting.Federation.InsecureAllowInvalidHosts, true)()
 	defer test.MockVariableValue(&testWebRoutes, routers.NormalRoutes())()
 
 	require.NoError(t, federation.Init())
