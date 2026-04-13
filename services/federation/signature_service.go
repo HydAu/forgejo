@@ -16,7 +16,6 @@ import (
 	"forgejo.org/models/user"
 	"forgejo.org/modules/activitypub"
 	"forgejo.org/modules/log"
-	"forgejo.org/modules/setting"
 
 	ap "github.com/go-ap/activitypub"
 )
