@@ -95,7 +95,7 @@ func TestFederationHttpSigValidation(t *testing.T) {
 			expKeyID := fmt.Sprintf(`keyId="%v"`, apClient.KeyID())
 			assert.Contains(t, sig, expKeyID)
 
-			expHeaders := fmt.Sprintf(`headers="%v"`, apClient.SignedHeaders(http.MethodGet))
+			expHeaders := fmt.Sprintf(`headers="%v"`, apClient.SignedHeaders(http.MethodGet, false))
 			assert.Contains(t, sig, expHeaders)
 
 			assert.Contains(t, sig, "signature=")
@@ -175,7 +175,7 @@ func TestFederationHttpSigValidation(t *testing.T) {
 			expKeyID := fmt.Sprintf(`keyid="%v"`, apClient.KeyID())
 			assert.Contains(t, sigInput, expKeyID)
 
-			expHeaders := fmt.Sprintf(`sig1=(%v)`, apClient.SignedHeaders(http.MethodGet))
+			expHeaders := fmt.Sprintf(`sig1=(%v)`, apClient.SignedHeaders(http.MethodGet, false))
 			assert.Contains(t, sigInput, expHeaders)
 
 			resp, err := apClient.Do(req)
@@ -263,7 +263,7 @@ func TestFederationHttpSigValidation(t *testing.T) {
 			expKeyID := fmt.Sprintf(`keyId="%v"`, followClient.KeyID())
 			assert.Contains(t, sig, expKeyID)
 
-			expHeaders := fmt.Sprintf(`headers="%v"`, followClient.SignedHeaders(http.MethodPost))
+			expHeaders := fmt.Sprintf(`headers="%v"`, followClient.SignedHeaders(http.MethodPost, true))
 			assert.Contains(t, sig, expHeaders)
 
 			assert.Contains(t, sig, "signature=")
@@ -360,7 +360,7 @@ func TestFederationHttpSigValidation(t *testing.T) {
 			expKeyID := fmt.Sprintf(`keyid="%v"`, followClient.KeyID())
 			assert.Contains(t, sigInput, expKeyID)
 
-			expHeaders := fmt.Sprintf(`sig1=(%v)`, followClient.SignedHeaders(http.MethodPost))
+			expHeaders := fmt.Sprintf(`sig1=(%v)`, followClient.SignedHeaders(http.MethodPost, true))
 			assert.Contains(t, sigInput, expHeaders)
 
 			resp, err := followClient.Do(req)

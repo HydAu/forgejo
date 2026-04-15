@@ -57,15 +57,27 @@ func verifyHTTPMessageSignature(ctx app_context.APIContext) (authenticated bool,
 	if len(sigHeaders) == 0 {
 		return false, fmt.Errorf("missing signature header")
 	}
+
+	hasBody := r.Header.Get("Content-Digest") != ""
+
 	var fields httpsign9421.Fields
+	var headers []string
 	switch r.Method {
 	case http.MethodGet:
-		fields = httpsign9421.Headers(setting.Federation.GetHeadersRFC9421...)
+		headers = setting.Federation.GetHeadersRFC9421
+		if hasBody {
+			headers = append(headers, "Content-Digest")
+		}
 	case http.MethodPost:
-		fields = httpsign9421.Headers(setting.Federation.PostHeadersRFC9421...)
+		headers = setting.Federation.PostHeadersRFC9421
+		if hasBody {
+			headers = append(headers, "Content-Digest")
+		}
 	default:
 		return false, fmt.Errorf("unsupported request type: %v", r.Method)
 	}
+
+	fields = httpsign9421.Headers(headers...)
 	sigNames, err := httpsign9421.RequestSignatureNames(r, false)
 	if err != nil {
 		return false, err
@@ -78,8 +90,10 @@ func verifyHTTPMessageSignature(ctx app_context.APIContext) (authenticated bool,
 	config := httpsign9421.NewVerifyConfig()
 	config.SetAllowedAlgs(setting.Federation.SignatureAlgorithmsRFC9421)
 
-	if err = activitypub.ValidateContentDigest(r.Header.Get("Content-Digest"), &r.Body, setting.Federation.DigestAlgorithms); err != nil {
-		return false, fmt.Errorf("invalid HTTP Content-Digest header: %v", err)
+	if hasBody {
+		if err = activitypub.ValidateContentDigest(r.Header.Get("Content-Digest"), &r.Body, setting.Federation.DigestAlgorithms); err != nil {
+			return false, fmt.Errorf("invalid HTTP Content-Digest header: %v", err)
+		}
 	}
 
 	for _, name := range sigNames {

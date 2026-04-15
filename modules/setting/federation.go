@@ -63,9 +63,9 @@ var (
 		DigestAlgorithm:            "SHA-256",
 		DigestAlgorithms:           []string{"sha-256", "sha-512"},
 		GetHeaders:                 []string{"(request-target)", "Date", "Host"},
-		GetHeadersRFC9421:          []string{"@method", "@target-uri", "Content-Digest", "Created"},
+		GetHeadersRFC9421:          []string{"@method", "@target-uri", "Created"},
 		PostHeaders:                []string{"(request-target)", "Date", "Host", "Digest"},
-		PostHeadersRFC9421:         []string{"@method", "@target-uri", "Content-Digest", "Created"},
+		PostHeadersRFC9421:         []string{"@method", "@target-uri", "Created"},
 		SignatureEnforced:          true,
 		UseRFC9421:                 false,
 	}

@@ -619,7 +619,7 @@ func (c *Client) KeyID() string {
 
 // Create an http POST request with forgejo/gitea specific headers
 //
-//nolint:dupl
+
 func (c *Client) PostRequest(b []byte, to string) (req *http.Request, err error) {
 	if req, err = c.newRequest(http.MethodPost, b, to); err != nil {
 		return nil, err
@@ -628,7 +628,13 @@ func (c *Client) PostRequest(b []byte, to string) (req *http.Request, err error)
 	if c.pubID != "" {
 		if c.useRFC9421 {
 			config := httpsign9421.NewSignConfig().SignCreated(true)
-			fields := httpsign9421.Headers(setting.Federation.PostHeadersRFC9421...)
+
+			hasBody := len(b) > 0
+			sigHeaders := setting.Federation.PostHeadersRFC9421
+			if hasBody {
+				sigHeaders = append(sigHeaders, "Content-Digest")
+			}
+			fields := httpsign9421.Headers(sigHeaders...)
 
 			signers, err := c.SignersRFC9421(config, fields)
 			if err != nil {
@@ -636,11 +642,13 @@ func (c *Client) PostRequest(b []byte, to string) (req *http.Request, err error)
 			}
 
 			req.Header.Set("Created", fmt.Sprintf("%d", time.Now().Unix()))
-			digest, err := ContentDigest(&req.Body, setting.Federation.DigestAlgorithms)
-			if err != nil {
-				return nil, err
+			if hasBody {
+				digest, err := ContentDigest(&req.Body, setting.Federation.DigestAlgorithms)
+				if err != nil {
+					return nil, err
+				}
+				req.Header.Set("Content-Digest", digest)
 			}
-			req.Header.Set("Content-Digest", digest)
 
 			for i, signer := range signers {
 				sigName := fmt.Sprintf("sig%d", i+1)
@@ -677,7 +685,7 @@ func (c *Client) Get(to string) (resp *http.Response, err error) {
 
 // Create an http GET request with forgejo/gitea specific headers
 //
-//nolint:dupl
+
 func (c *Client) GetRequest(to string) (req *http.Request, err error) {
 	if req, err = c.newRequest(http.MethodGet, nil, to); err != nil {
 		return nil, err
@@ -694,11 +702,6 @@ func (c *Client) GetRequest(to string) (req *http.Request, err error) {
 			}
 
 			req.Header.Set("Created", fmt.Sprintf("%d", time.Now().Unix()))
-			digest, err := ContentDigest(&req.Body, setting.Federation.DigestAlgorithms)
-			if err != nil {
-				return nil, err
-			}
-			req.Header.Set("Content-Digest", digest)
 
 			for i, signer := range signers {
 				sigName := fmt.Sprintf("sig%d", i+1)
@@ -760,19 +763,27 @@ func (c *Client) GetRFC9421() bool {
 	return c.useRFC9421
 }
 
-func (c *Client) SignedHeaders(method string) string {
+func (c *Client) SignedHeaders(method string, hasBody bool) string {
 	var ret string
 
 	switch method {
 	case http.MethodGet:
 		if c.GetRFC9421() {
-			ret = fmt.Sprintf(`"%v"`, strings.Join(setting.Federation.GetHeadersRFC9421, `" "`))
+			headers := setting.Federation.GetHeadersRFC9421
+			if hasBody {
+				headers = append(headers, "Content-Digest")
+			}
+			ret = fmt.Sprintf(`"%v"`, strings.Join(headers, `" "`))
 		} else {
 			ret = strings.Join(setting.Federation.GetHeaders, " ")
 		}
 	case http.MethodPost:
 		if c.GetRFC9421() {
-			ret = fmt.Sprintf(`"%v"`, strings.Join(setting.Federation.PostHeadersRFC9421, `" "`))
+			headers := setting.Federation.PostHeadersRFC9421
+			if hasBody {
+				headers = append(headers, "Content-Digest")
+			}
+			ret = fmt.Sprintf(`"%v"`, strings.Join(headers, `" "`))
 		} else {
 			ret = strings.Join(setting.Federation.PostHeaders, " ")
 		}
@@ -806,7 +817,7 @@ type APClient interface {
 	GetRFC9421() bool
 	SetRFC9421(use bool)
 	KeyID() string
-	SignedHeaders(method string) string
+	SignedHeaders(method string, hasBody bool) string
 }
 
 // contextKey is a value for use with context.WithValue.
