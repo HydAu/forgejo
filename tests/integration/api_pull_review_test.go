@@ -675,6 +675,96 @@ func TestAPIPullReviewStayDismissed(t *testing.T) {
 		pullIssue.ID, user8.ID, 2, 0, 3, false)
 }
 
+func TestAPIPullReviewCommentResolve(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+	pullIssue := unittest.AssertExistsAndLoadBean(t, &issues_model.Issue{ID: 3})
+	require.NoError(t, pullIssue.LoadAttributes(db.DefaultContext))
+	repo := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: pullIssue.RepoID})
+
+	// user2 is the repo owner
+	session := loginUser(t, "user2")
+	token := getTokenForLoggedInUser(t, session, auth_model.AccessTokenScopeWriteRepository)
+
+	// Create a review with a code comment
+	var review api.PullReview
+	req := NewRequestWithJSON(t, http.MethodPost, fmt.Sprintf("/api/v1/repos/%s/pulls/%d/reviews", repo.FullName(), pullIssue.Index), &api.CreatePullReviewOptions{
+		Body:  "review for resolve test",
+		Event: api.ReviewStateComment,
+		Comments: []api.CreatePullReviewComment{
+			{
+				Path:       "README.md",
+				Body:       "comment to resolve",
+				OldLineNum: 1,
+			},
+		},
+	}).AddTokenAuth(token)
+	resp := MakeRequest(t, req, http.StatusOK)
+	DecodeJSON(t, resp, &review)
+
+	// Get the review comment
+	var comments []*api.PullReviewComment
+	req = NewRequestf(t, http.MethodGet, "/api/v1/repos/%s/pulls/%d/reviews/%d/comments", repo.FullName(), pullIssue.Index, review.ID).
+		AddTokenAuth(token)
+	resp = MakeRequest(t, req, http.StatusOK)
+	DecodeJSON(t, resp, &comments)
+	require.NotEmpty(t, comments)
+	comment := comments[0]
+	assert.Nil(t, comment.Resolver)
+
+	baseURL := fmt.Sprintf("/api/v1/repos/%s/pulls/%d/reviews/%d/comments/%d", repo.FullName(), pullIssue.Index, review.ID, comment.ID)
+
+	t.Run("Resolve", func(t *testing.T) {
+		req := NewRequestf(t, http.MethodPost, "%s/resolve", baseURL).AddTokenAuth(token)
+		resp := MakeRequest(t, req, http.StatusOK)
+		var resolved api.PullReviewComment
+		DecodeJSON(t, resp, &resolved)
+		assert.NotNil(t, resolved.Resolver)
+		assert.EqualValues(t, 2, resolved.Resolver.ID)
+	})
+
+	t.Run("ResolveIdempotent", func(t *testing.T) {
+		req := NewRequestf(t, http.MethodPost, "%s/resolve", baseURL).AddTokenAuth(token)
+		resp := MakeRequest(t, req, http.StatusOK)
+		var resolved api.PullReviewComment
+		DecodeJSON(t, resp, &resolved)
+		assert.NotNil(t, resolved.Resolver)
+	})
+
+	t.Run("Unresolve", func(t *testing.T) {
+		req := NewRequestf(t, http.MethodPost, "%s/unresolve", baseURL).AddTokenAuth(token)
+		resp := MakeRequest(t, req, http.StatusOK)
+		var unresolved api.PullReviewComment
+		DecodeJSON(t, resp, &unresolved)
+		assert.Nil(t, unresolved.Resolver)
+	})
+
+	t.Run("UnresolveIdempotent", func(t *testing.T) {
+		req := NewRequestf(t, http.MethodPost, "%s/unresolve", baseURL).AddTokenAuth(token)
+		resp := MakeRequest(t, req, http.StatusOK)
+		var unresolved api.PullReviewComment
+		DecodeJSON(t, resp, &unresolved)
+		assert.Nil(t, unresolved.Resolver)
+	})
+
+	t.Run("Unauthenticated", func(t *testing.T) {
+		req := NewRequestf(t, http.MethodPost, "%s/resolve", baseURL)
+		MakeRequest(t, req, http.StatusUnauthorized)
+	})
+
+	t.Run("Forbidden", func(t *testing.T) {
+		// user5 has no write access to this repo
+		session5 := loginUser(t, "user5")
+		token5 := getTokenForLoggedInUser(t, session5, auth_model.AccessTokenScopeWriteRepository)
+		req := NewRequestf(t, http.MethodPost, "%s/resolve", baseURL).AddTokenAuth(token5)
+		MakeRequest(t, req, http.StatusForbidden)
+	})
+
+	// Cleanup
+	req = NewRequestf(t, http.MethodDelete, "/api/v1/repos/%s/pulls/%d/reviews/%d", repo.FullName(), pullIssue.Index, review.ID).
+		AddTokenAuth(token)
+	MakeRequest(t, req, http.StatusNoContent)
+}
+
 func reviewsCountCheck(t *testing.T, name string, issueID, reviewerID int64, expectedDismissed, expectedRequested, expectedTotal int, expectApproval bool) {
 	t.Run(name, func(t *testing.T) {
 		unittest.AssertCountByCond(t, "review", builder.Eq{
