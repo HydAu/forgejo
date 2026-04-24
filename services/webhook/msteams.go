@@ -291,7 +291,7 @@ func (m msteamsConvertor) Create(p *api.CreatePayload) (MSTeamsPayload, error) {
 func (m msteamsConvertor) Delete(p *api.DeletePayload) (MSTeamsPayload, error) {
 	// deleted tag/branch
 	refName := git.RefName(p.Ref).ShortName()
-	actionTitle := fmt.Sprintf("%s deleted: %s", p.RefType, refName)
+	actionTitle := fmt.Sprintf("%s deleted: %s", capitalise(p.RefType), refName)
 
 	return createMSTeamsPayload(
 		p.Repo,
@@ -763,10 +763,10 @@ func (m msteamsConvertor) Review(p *api.PullRequestPayload, event webhook_module
 		badgeStyle = warningStyle
 		badgeState = "Re-opened"
 	} else if p.PullRequest.State == api.StateOpen {
-		badgeStyle = accentStyle
+		badgeStyle = goodStyle
 		badgeState = "Open"
 	} else if p.PullRequest.HasMerged {
-		badgeStyle = goodStyle
+		badgeStyle = accentStyle
 		badgeState = "Merged"
 		badgeIcon = "Branch"
 	}
