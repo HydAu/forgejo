@@ -943,7 +943,7 @@ func (m msteamsConvertor) Action(p *api.ActionPayload) (MSTeamsPayload, error) {
 			"PlayCircle",
 			badgeStyle,
 			fmt.Sprintf("On %s", p.Run.PrettyRef),
-			fmt.Sprintf("%s Action #%d", p.Run.Repo.FullName, p.Run.ID),
+			fmt.Sprintf("%s Run #%d", p.Run.Repo.FullName, p.Run.ID),
 		),
 	}
 
