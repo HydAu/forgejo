@@ -4,9 +4,15 @@ export function initUserAuthOauth2() {
   const outer = document.getElementById('oauth2-login-navigator');
   if (!outer) return;
   const inner = document.getElementById('oauth2-login-navigator-inner');
+  const remember = document.querySelector('input[name="remember"]');
 
   for (const link of outer.querySelectorAll('.oauth-login-link')) {
     link.addEventListener('click', () => {
+      if (remember?.checked) {
+        const url = new URL(link.href);
+        url.searchParams.set('remember', '1');
+        link.href = url.toString();
+      }
       inner.classList.add('tw-invisible');
       outer.classList.add('is-loading');
       setTimeout(() => {
