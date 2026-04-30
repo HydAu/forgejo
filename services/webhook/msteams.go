@@ -49,7 +49,7 @@ type (
 	MSTeamsAction struct {
 		Type           string   `json:"type"`                     // e.g. "Action.OpenUrl" or "Action.ToggleVisibility"
 		Title          string   `json:"title,omitempty"`          // The button title
-		Url            string   `json:"url,omitempty"`            // The URL to open
+		URL            string   `json:"url,omitempty"`            // The URL to open
 		TargetElements []string `json:"targetElements,omitempty"` // For Action.ToggleVisibility
 	}
 
@@ -180,7 +180,7 @@ type (
 		Spacing        string `json:"spacing,omitempty"`                  // e.g., "None", "ExtraSmall", "Small", "Default", "Medium", "Large", "ExtraLarge", "Padding"
 		Bleed          *bool  `json:"bleed,omitempty"`                    // Optional: allow content to bleed outside padding (nil->omitted)
 		Style          string `json:"style,omitempty"`                    // color theme of the container, e.g. "default", "emphasis", "accent", "good", "attention", "warning"
-		ID             string `json:"id,omitempty"`                       //ID
+		ID             string `json:"id,omitempty"`                       // ID
 		IsVisible      *bool  `json:"isVisible,omitempty"`                // Optional: is visible or not, default is true (nil->omitted)
 		VerticalAlign  string `json:"verticalContentAlignment,omitempty"` // "Top", "Center", "Bottom"
 	}
@@ -209,8 +209,8 @@ var (
 	goodStyle        = "good"        // green
 	attentionStyle   = "attention"   // red
 	warningStyle     = "warning"     // yellow
-	informativeStyle = "informative" // gray with white text
-	subtleStyle      = "subtle"      // gray with dark text
+	// informativeStyle = "informative" // gray with white text
+	// subtleStyle      = "subtle"      // gray with dark text
 )
 
 // Use to explicitly emit true/false for pointer-boolean fields in JSON.
@@ -344,7 +344,7 @@ func (m msteamsConvertor) Push(p *api.PushPayload) (MSTeamsPayload, error) {
 		currentCommitTextBlock := MSTeamsColumnSet{
 			Type: "ColumnSet",
 			Columns: []MSTeamsColumn{
-				MSTeamsColumn{
+				{
 					Type:  "Column",
 					Width: "auto",
 					Items: []any{
@@ -356,7 +356,7 @@ func (m msteamsConvertor) Push(p *api.PushPayload) (MSTeamsPayload, error) {
 						},
 					},
 				},
-				MSTeamsColumn{
+				{
 					Type:  "Column",
 					Width: "stretch",
 					Items: []any{
@@ -961,7 +961,7 @@ func (m msteamsConvertor) Action(p *api.ActionPayload) (MSTeamsPayload, error) {
 
 func createMSTeamsPayload(r *api.Repository, s *api.User, actionTitle string, bodySections []MSTeamsContainer, actionTarget string, style string) MSTeamsPayload {
 	// Update header adding the repository name and link
-	var updatedRepo string = ""
+	var updatedRepo string
 	if r != nil {
 		updatedRepo = fmt.Sprintf(" | [%s](%s)", r.FullName, r.HTMLURL)
 	}
@@ -1013,7 +1013,7 @@ func createMSTeamsPayload(r *api.Repository, s *api.User, actionTitle string, bo
 	actionButton := MSTeamsAction{
 		Type:  "Action.OpenUrl",
 		Title: "View in Forgejo",
-		Url:   actionTarget,
+		URL:   actionTarget,
 	}
 
 	return MSTeamsPayload{
