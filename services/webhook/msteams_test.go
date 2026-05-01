@@ -85,7 +85,7 @@ func TestMSTeamsPayload(t *testing.T) {
 		// action button should point to branch
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo/src/branch/test", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/src/branch/test", pl.Actions[0].URL)
 	})
 
 	t.Run("Delete", func(t *testing.T) {
@@ -106,7 +106,7 @@ func TestMSTeamsPayload(t *testing.T) {
 		// action button should point to branch
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo", pl.Actions[0].URL)
 	})
 
 	t.Run("Fork", func(t *testing.T) {
@@ -126,7 +126,7 @@ func TestMSTeamsPayload(t *testing.T) {
 		// action button should point to repo
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo", pl.Actions[0].URL)
 	})
 
 	t.Run("Push", func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestMSTeamsPayload(t *testing.T) {
 		// action button should point to compare
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, p.CompareURL, pl.Actions[0].Url)
+		assert.Equal(t, p.CompareURL, pl.Actions[0].URL)
 	})
 
 	t.Run("Issue", func(t *testing.T) {
@@ -172,7 +172,7 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo/issues/2", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/issues/2", pl.Actions[0].URL)
 
 		p.Action = api.HookIssueClosed
 		pl, err = mc.Issue(p)
@@ -180,7 +180,7 @@ func TestMSTeamsPayload(t *testing.T) {
 		require.NotNil(t, pl)
 		assert.True(t, findTextInBody(pl, "Issue closed: #2 crash"))
 		require.Len(t, pl.Actions, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/issues/2", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/issues/2", pl.Actions[0].URL)
 	})
 
 	t.Run("IssueComment", func(t *testing.T) {
@@ -201,7 +201,7 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo/issues/2#issuecomment-4", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/issues/2#issuecomment-4", pl.Actions[0].URL)
 	})
 
 	t.Run("PullRequest", func(t *testing.T) {
@@ -222,7 +222,7 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12", pl.Actions[0].URL)
 	})
 
 	t.Run("PullRequestComment", func(t *testing.T) {
@@ -243,7 +243,7 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12#issuecomment-4", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12#issuecomment-4", pl.Actions[0].URL)
 	})
 
 	t.Run("Review", func(t *testing.T) {
@@ -264,7 +264,7 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/pulls/12", pl.Actions[0].URL)
 	})
 
 	t.Run("Repository", func(t *testing.T) {
@@ -283,7 +283,7 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo", pl.Actions[0].URL)
 	})
 
 	t.Run("Package", func(t *testing.T) {
@@ -304,7 +304,7 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/user1/-/packages/container/GiteaContainer/latest", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/user1/-/packages/container/GiteaContainer/latest", pl.Actions[0].URL)
 	})
 
 	t.Run("Wiki", func(t *testing.T) {
@@ -323,7 +323,7 @@ func TestMSTeamsPayload(t *testing.T) {
 		assert.True(t, findTextInBody(pl, "New wiki page \"index\""))
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.Actions[0].URL)
 
 		p.Action = api.HookWikiEdited
 		pl, err = mc.Wiki(p)
@@ -331,7 +331,7 @@ func TestMSTeamsPayload(t *testing.T) {
 		require.NotNil(t, pl)
 		assert.True(t, findTextInBody(pl, "Wiki page \"index\" edited"))
 		require.Len(t, pl.Actions, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.Actions[0].URL)
 
 		p.Action = api.HookWikiDeleted
 		pl, err = mc.Wiki(p)
@@ -339,7 +339,7 @@ func TestMSTeamsPayload(t *testing.T) {
 		require.NotNil(t, pl)
 		assert.True(t, findTextInBody(pl, "Wiki page \"index\" deleted"))
 		require.Len(t, pl.Actions, 1)
-		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/wiki/index", pl.Actions[0].URL)
 	})
 
 	t.Run("Release", func(t *testing.T) {
@@ -358,7 +358,7 @@ func TestMSTeamsPayload(t *testing.T) {
 
 		require.Len(t, pl.Actions, 1)
 		assert.Equal(t, "View in Forgejo", pl.Actions[0].Title)
-		assert.Equal(t, "http://localhost:3000/test/repo/releases/tag/v1.0", pl.Actions[0].Url)
+		assert.Equal(t, "http://localhost:3000/test/repo/releases/tag/v1.0", pl.Actions[0].URL)
 	})
 }
 
