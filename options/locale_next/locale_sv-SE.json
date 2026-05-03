@@ -747,5 +747,9 @@
 	"user.activitypub_feed.original_source": "Ursprunglig källa",
 	"actions.workflow.unknown_job_in_needs": "Jobb med ID %[1]s refererar till okända jobb i `needs`: %[2]s.",
 	"actions.workflow.rerun_impossible": "Arbetsflödet kan inte köras om.",
-	"actions.workflow.job_rerun_impossible": "Jobbet kan inte köras om."
+	"actions.workflow.job_rerun_impossible": "Jobbet kan inte köras om.",
+	"repo.files.caption": "Kodförråd filer (senaste incheckning först)",
+	"repo.files.filename": "Filnamn",
+	"repo.files.last_commit_message": "Senaste incheckningsmeddelande",
+	"repo.files.last_commit_date": "Senaste incheckningsdatum"
 }
